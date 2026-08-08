@@ -1,0 +1,22 @@
+# Go
+/api/bin/
+*.test
+coverage.out
+
+# Node / Expo
+node_modules/
+.expo/
+dist/
+web-build/
+*.tsbuildinfo
+
+# Env
+.env
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
+
+# Local tooling
+.direnv/

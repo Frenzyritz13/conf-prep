@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "conf-prep",
+    "slug": "conf-prep",
+    "scheme": "confprep",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.frenzyritz13.confprep",
+      "associatedDomains": ["applinks:confprep.app"]
+    },
+    "android": {
+      "package": "com.frenzyritz13.confprep",
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": ["expo-router", "expo-sqlite", "expo-notifications"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
