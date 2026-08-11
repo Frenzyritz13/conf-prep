@@ -18,7 +18,7 @@ mobile: ## Start the Expo dev server
 gen: ## Regenerate all generated code (sqlc, oapi-codegen, openapi-typescript)
 	cd api && sqlc generate
 	cd api && oapi-codegen -config oapi-codegen.yaml ../contracts/openapi.yaml
-	cd mobile && npx openapi-typescript ../contracts/openapi.yaml -o src/lib/api/schema.d.ts
+	cd mobile && npx --yes openapi-typescript@7 ../contracts/openapi.yaml -o src/lib/api/schema.d.ts
 
 migrate: ## Apply database migrations (app + River)
 	cd api && go run ./cmd/migrate up

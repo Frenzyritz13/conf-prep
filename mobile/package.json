@@ -9,10 +9,11 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "gen:api": "openapi-typescript ../contracts/openapi.yaml -o src/lib/api/schema.d.ts"
+    "gen:api": "npx --yes openapi-typescript@7 ../contracts/openapi.yaml -o src/lib/api/schema.d.ts"
   },
   "dependencies": {
     "@shopify/flash-list": "2.0.2",
+    "@tanstack/react-query": "^5.101.4",
     "expo": "~57.0.11",
     "expo-constants": "~57.0.9",
     "expo-device": "~57.0.1",
@@ -31,5 +32,8 @@
   "devDependencies": {
     "@types/react": "~19.2.2",
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "react-dom": "19.2.3"
   }
 }
