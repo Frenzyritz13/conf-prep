@@ -56,3 +56,4 @@ jobs:
           oapi-codegen -config oapi-codegen.yaml ../contracts/openapi.yaml
       - name: fail if stale
         run: git diff --exit-code || { echo "generated code is stale; run make gen"; exit 1; }
+

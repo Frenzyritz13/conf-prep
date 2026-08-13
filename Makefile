@@ -1,4 +1,4 @@
-.PHONY: help dev api worker mobile gen migrate lint test
+.PHONY: help dev api worker mobile gen migrate lint test check-links
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -23,9 +23,13 @@ gen: ## Regenerate all generated code (sqlc, oapi-codegen, openapi-typescript)
 migrate: ## Apply database migrations (app + River)
 	cd api && go run ./cmd/migrate up
 
+check-links: ## Verify every relative markdown link resolves
+	python3 scripts/check_links.py
+
 lint: ## Lint both sides
 	cd api && golangci-lint run
 	cd mobile && npx tsc --noEmit && npx eslint .
+	python3 scripts/check_links.py
 
 test: ## Test both sides
 	cd api && go test ./...
