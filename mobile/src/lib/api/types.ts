@@ -1,87 +1,35 @@
 /**
- * Domain types mirroring api/internal/core.
+ * Domain types for the client.
  *
- * TEMPORARY. These are hand-written until contracts/openapi.yaml is filled in, at
- * which point `npm run gen:api` emits src/lib/api/schema.d.ts and these are replaced
- * by generated types. Do not grow this file; grow the spec instead.
+ * These are thin aliases over the generated schema, so contracts/openapi.yaml stays the
+ * single source of truth and these names never drift from the wire format. Add a field
+ * to the spec and regenerate; do not widen a type here.
  */
+import type { components } from './schema';
 
-export type PipelineState =
-  | 'RESOLVING'
-  | 'AWAITING_EVENT_CONFIRM'
-  | 'FETCHING'
-  | 'EXTRACTING'
-  | 'NORMALIZING'
-  | 'AWAITING_SELECTION'
-  | 'GENERATING'
-  | 'READY'
-  | 'FAILED';
+type S = components['schemas'];
 
-export type EntityKind = 'language' | 'framework' | 'product' | 'spec' | 'concept' | 'vendor';
+export type PipelineState = S['PipelineState'];
+export type EntityKind = S['EntityKind'];
+export type Conference = S['Conference'];
+export type Talk = S['Talk'];
+export type Speaker = S['Speaker'];
+export type Entity = S['Entity'];
+export type Idea = S['Idea'];
+export type Resource = S['Resource'];
+export type Candidate = S['Candidate'];
+export type ConceptTrace = S['ConceptTrace'];
+export type Prep = S['Prep'];
+export type TalkPage = S['TalkPage'];
+export type IngestAccepted = S['IngestAccepted'];
 
-export interface Conference {
-  id: string;
-  name: string;
-  year: number;
-  location: string;
-  startsAt: string;
-  endsAt: string;
-  state: PipelineState;
-}
+/**
+ * A talk with a known time slot. Some conferences publish the lineup before the
+ * timetable, so startsAt/endsAt are optional on the wire; scheduling code needs them
+ * present and narrows with isScheduled first.
+ */
+export type ScheduledTalk = Talk & { startsAt: string; endsAt: string };
 
-export interface Talk {
-  id: string;
-  title: string;
-  abstract: string;
-  track: string;
-  room: string;
-  startsAt: string;
-  endsAt: string;
-  speakerIds: string[];
-  entityIds: string[];
-}
-
-export interface Speaker {
-  id: string;
-  name: string;
-  company: string;
-  bio: string;
-}
-
-export interface Entity {
-  id: string;
-  kind: EntityKind;
-  name: string;
-  homepage: string;
-  /** Ranks importance to this conference, so the selector sorts by relevance. */
-  centrality: number;
-  talkCount: number;
-}
-
-export interface Idea {
-  title: string;
-  pitch: string;
-  steps: string[];
-  coversEntity: string[];
-  estHours: number;
-}
-
-export interface Resource {
-  kind: 'docs' | 'repo' | 'tutorial' | 'prior_talk';
-  title: string;
-  url: string;
-  note: string;
-  entityId: string;
-}
-
-/** One algorithm execution, surfaced behind the x-ray toggle. */
-export interface ConceptTrace {
-  id: string;
-  stage: PipelineState;
-  concept: string;
-  displayName: string;
-  explanation: string;
-  inputSize: Record<string, number>;
-  durationMs: number;
-  outcome: Record<string, unknown>;
+export function isScheduled(t: Talk): t is ScheduledTalk {
+  return typeof t.startsAt === 'string' && typeof t.endsAt === 'string';
 }

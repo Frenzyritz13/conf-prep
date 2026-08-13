@@ -1,0 +1,28 @@
+# API deployment. The worker is a separate app (deploy/fly.worker.toml) because the two
+# scale on different signals: the API on request rate, workers on queue depth. They must
+# not share a memory budget.
+app = "conf-prep-api"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.api"
+
+[env]
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.checks]
+    [[http_service.checks.http]]
+      path = "/healthz"
+      interval = "15s"
+      timeout = "2s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

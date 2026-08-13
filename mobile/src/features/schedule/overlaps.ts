@@ -1,21 +1,23 @@
-import type { Talk } from '../../lib/api/types';
+import { isScheduled, type ScheduledTalk, type Talk } from '../../lib/api/types';
 
 export interface Conflict {
-  a: Talk;
-  b: Talk;
+  a: ScheduledTalk;
+  b: ScheduledTalk;
 }
 
 /**
  * Sweep line overlap detection.
  *
- * Sort by start, walk once, and keep only the talks still running at the current
- * point. O(n log n) versus the O(n^2) every-pair comparison. This mirrors the server's
- * schedule package so the client can recompute instantly offline.
+ * Sort by start, walk once, and hold only the talks still running at the current point.
+ * O(n log n) versus the O(n^2) every-pair comparison. Mirrors the server's schedule
+ * package so conflicts can be recomputed on device with no signal.
+ *
+ * Talks with no published time slot are dropped: they cannot clash with anything.
  */
 export function findConflicts(talks: Talk[]): Conflict[] {
-  const sorted = [...talks].sort((x, y) => x.startsAt.localeCompare(y.startsAt));
+  const sorted = talks.filter(isScheduled).sort((x, y) => x.startsAt.localeCompare(y.startsAt));
   const conflicts: Conflict[] = [];
-  const active: Talk[] = [];
+  const active: ScheduledTalk[] = [];
 
   for (const t of sorted) {
     // Retire anything that finished before this talk begins.
