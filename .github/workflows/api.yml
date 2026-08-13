@@ -1,0 +1,59 @@
+name: api
+
+on:
+  push:
+    branches: [main]
+    paths: ['api/**', 'contracts/**', '.github/workflows/api.yml']
+  pull_request:
+    paths: ['api/**', 'contracts/**', '.github/workflows/api.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; echo "run gofmt -w ."; exit 1; }
+
+      - name: vet
+        run: go vet ./...
+
+      - name: build
+        run: go build ./...
+
+      - name: test
+        run: go test -race ./...
+
+      - name: lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          working-directory: api
+
+  # Generated code is committed, so CI proves it matches the spec and the queries.
+  codegen-fresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+      - name: install generators
+        run: |
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+          go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@latest
+      - name: regenerate
+        working-directory: api
+        run: |
+          sqlc generate
+          oapi-codegen -config oapi-codegen.yaml ../contracts/openapi.yaml
+      - name: fail if stale
+        run: git diff --exit-code || { echo "generated code is stale; run make gen"; exit 1; }
+

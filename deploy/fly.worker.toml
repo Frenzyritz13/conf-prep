@@ -1,0 +1,14 @@
+# River worker deployment. No http_service: workers claim jobs from Postgres and never
+# receive inbound traffic. Never auto-stop — a suspended worker means a stalled pipeline.
+app = "conf-prep-worker"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.worker"
+
+[processes]
+  worker = "worker"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "1gb"

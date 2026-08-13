@@ -1,0 +1,373 @@
+openapi: 3.1.0
+
+# Single source of truth for the HTTP boundary between the Expo client and the Go API.
+#
+# Change this file FIRST, then run `make gen` to regenerate:
+#   - api/internal/httpapi/gen/server.gen.go   (oapi-codegen, chi strict server)
+#   - mobile/src/lib/api/schema.d.ts           (openapi-typescript)
+# CI fails if either is stale. Never hand-edit the generated files.
+
+info:
+  title: conf-prep API
+  version: 0.1.0
+  description: |
+    Ingests a conference, extracts its talks/speakers/technologies, and generates
+    prep material. The ingestion pipeline is a state machine with two gates that
+    wait on user input, so most endpoints return a state rather than a result.
+
+servers:
+  - url: https://api.confprep.app
+  - url: http://localhost:8080
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: ingest
+    description: Resolving and scraping a conference
+  - name: conference
+    description: Reading extracted data
+  - name: prep
+    description: Selections, ideas and resources
+  - name: xray
+    description: Concept traces backing the in-app x-ray toggle
+
+paths:
+  /v1/ingest/by-url:
+    post:
+      tags: [ingest]
+      summary: Start ingestion from a schedule URL
+      description: Primary path when a URL arrives via the mobile share sheet.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Accepted; poll the conference for state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestAccepted' }
+
+  /v1/ingest/by-name:
+    post:
+      tags: [ingest]
+      summary: Resolve a conference by name
+      description: |
+        Never auto-picks. Conference names repeat across years and regions, so this
+        returns candidates and parks the pipeline at AWAITING_EVENT_CONFIRM.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestAccepted' }
+
+  /v1/ingest/{jobId}/confirm:
+    post:
+      tags: [ingest]
+      summary: Gate 1 — confirm which candidate event was meant
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Confirmed; scraping begins
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conference' }
+
+  /v1/conferences/{id}:
+    get:
+      tags: [conference]
+      summary: Conference metadata and current pipeline state
+      parameters:
+        - $ref: '#/components/parameters/ConferenceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conference' }
+
+  /v1/conferences/{id}/talks:
+    get:
+      tags: [conference]
+      summary: List talks
+      description: Keyset-paginated on (startsAt, id); OFFSET is deliberately not used.
+      parameters:
+        - $ref: '#/components/parameters/ConferenceId'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TalkPage' }
+
+  /v1/conferences/{id}/speakers:
+    get:
+      tags: [conference]
+      summary: List speakers
+      description: Deduplicated server-side by record linkage; one row per real person.
+      parameters:
+        - $ref: '#/components/parameters/ConferenceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Speaker' }
+
+  /v1/conferences/{id}/entities:
+    get:
+      tags: [conference]
+      summary: List canonical technologies, ordered by centrality
+      parameters:
+        - $ref: '#/components/parameters/ConferenceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Entity' }
+
+  /v1/conferences/{id}/selection:
+    put:
+      tags: [prep]
+      summary: Gate 2 — save the user's chosen technologies and talks
+      parameters:
+        - $ref: '#/components/parameters/ConferenceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Saved; generation enqueued
+
+  /v1/conferences/{id}/prep:
+    get:
+      tags: [prep]
+      summary: Generated ideas and validated resources
+      parameters:
+        - $ref: '#/components/parameters/ConferenceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prep' }
+
+  /v1/conferences/{id}/traces:
+    get:
+      tags: [xray]
+      summary: Concept traces for this conference
+      description: |
+        Backs the x-ray toggle. Each row is one measured algorithm execution. This is a
+        product surface for an engineering audience, not a debug endpoint.
+      parameters:
+        - $ref: '#/components/parameters/ConferenceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConceptTrace' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ConferenceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque keyset cursor encoding (startsAt, id).
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Client-generated. A retry after a dropped mobile connection must not enqueue
+        the same pipeline job twice.
+      schema: { type: string }
+
+  schemas:
+    PipelineState:
+      type: string
+      enum:
+        - RESOLVING
+        - AWAITING_EVENT_CONFIRM
+        - FETCHING
+        - EXTRACTING
+        - NORMALIZING
+        - AWAITING_SELECTION
+        - GENERATING
+        - READY
+        - FAILED
+
+    EntityKind:
+      type: string
+      enum: [language, framework, product, spec, concept, vendor]
+
+    IngestAccepted:
+      type: object
+      required: [jobId, state]
+      properties:
+        jobId: { type: string }
+        state: { $ref: '#/components/schemas/PipelineState' }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/Candidate' }
+
+    Candidate:
+      type: object
+      required: [name, year, scheduleUrl]
+      properties:
+        name: { type: string }
+        year: { type: integer }
+        location: { type: string }
+        scheduleUrl: { type: string, format: uri }
+        confidence: { type: number }
+
+    Conference:
+      type: object
+      required: [id, name, year, state]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        year: { type: integer }
+        location: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        state: { $ref: '#/components/schemas/PipelineState' }
+
+    Talk:
+      type: object
+      required: [id, title, speakerIds, entityIds]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        abstract: { type: string }
+        track: { type: string }
+        room: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        speakerIds:
+          type: array
+          items: { type: string }
+        entityIds:
+          type: array
+          items: { type: string }
+
+    Speaker:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        company: { type: string }
+        bio: { type: string }
+
+    TalkPage:
+      type: object
+      required: [talks]
+      properties:
+        talks:
+          type: array
+          items: { $ref: '#/components/schemas/Talk' }
+        nextCursor: { type: string }
+
+    Entity:
+      type: object
+      required: [id, kind, name, centrality, talkCount]
+      properties:
+        id: { type: string }
+        kind: { $ref: '#/components/schemas/EntityKind' }
+        name: { type: string }
+        homepage: { type: string, format: uri }
+        centrality:
+          type: number
+          description: Importance to this conference; drives selector ordering.
+        talkCount: { type: integer }
+
+    Idea:
+      type: object
+      required: [title, pitch, steps, coversEntity, estHours]
+      properties:
+        title: { type: string }
+        pitch: { type: string }
+        steps:
+          type: array
+          items: { type: string }
+        coversEntity:
+          type: array
+          items: { type: string }
+        estHours: { type: integer }
+
+    Resource:
+      type: object
+      required: [kind, title, url]
+      properties:
+        kind:
+          type: string
+          enum: [docs, repo, tutorial, prior_talk]
+        title: { type: string }
+        url:
+          type: string
+          format: uri
+          description: Always liveness-checked server-side. Never model-authored.
+        note: { type: string }
+        entityId: { type: string }
+
+    Prep:
+      type: object
+      properties:
+        ideas:
+          type: array
+          items: { $ref: '#/components/schemas/Idea' }
+        resources:
+          type: array
+          items: { $ref: '#/components/schemas/Resource' }
+
+    ConceptTrace:
+      type: object
+      required: [id, stage, concept, displayName, explanation, inputSize, durationMs, outcome]
+      properties:
+        id: { type: string }
+        stage: { $ref: '#/components/schemas/PipelineState' }
+        concept:
+          type: string
+          description: Stable slug, e.g. aho-corasick.
+        displayName: { type: string }
+        explanation:
+          type: string
+          description: User-facing, one or two sentences.
+        inputSize:
+          type: object
+          additionalProperties: { type: integer }
+        durationMs: { type: integer }
+        outcome:
+          type: object
+          additionalProperties: true
+          description: |
+            Deliberately untyped. Each concept reports different counters
+            (llm_calls_avoided, merges, overlaps_found), and a typed column per
+            algorithm would mean a migration per algorithm.

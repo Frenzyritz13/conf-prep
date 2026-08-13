@@ -1,0 +1,35 @@
+name: mobile
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', 'contracts/**', '.github/workflows/mobile.yml']
+  pull_request:
+    paths: ['mobile/**', 'contracts/**', '.github/workflows/mobile.yml']
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: install
+        run: npm ci
+
+      - name: typecheck
+        run: npm run typecheck
+
+      # schema.d.ts is committed; prove it still matches contracts/openapi.yaml.
+      - name: api types fresh
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/lib/api/schema.d.ts \
+            || { echo "schema.d.ts is stale; run npm run gen:api"; exit 1; }

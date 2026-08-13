@@ -12,6 +12,29 @@ learn**, not speakers preparing material.
 Architecture lives in [docs/architecture.md](docs/architecture.md). Decisions and their
 rationale live in [docs/decisions/](docs/decisions/).
 
+## ⚑ Rule: all work lands via pull request
+
+**Never commit directly to `main`.** Every change — including scaffolding, docs and one-line
+fixes — goes on a branch and lands through a pull request.
+
+```bash
+git switch -c <type>/<short-description>   # feat/ fix/ chore/ docs/ refactor/
+# ... work, commit ...
+git push -u origin HEAD
+gh pr create --fill                        # then let CI run before merging
+```
+
+The PR body should say what changed, why, and what was **verified** rather than assumed —
+which commands were run and what they returned. Note anything deliberately left out.
+
+Rationale: CI only gates merges if there is a merge to gate. Pushing to `main` directly means
+`make lint`, the codegen-freshness jobs and the markdown link checker report *after* the fact,
+on a branch nobody reviews. A PR also gives each change a durable description, which matters
+here because most of the design intent is in prose rather than tests.
+
+If you find yourself already committed on `main`, do not force-push to fix it without asking —
+that rewrites published history. Ask first.
+
 ## ⚑ Rule: every folder has a README, and it stays current
 
 Every directory in this repo contains a `README.md` that documents what lives there.
